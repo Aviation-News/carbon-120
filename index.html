@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carbon Scorecard — Aviation Fleet Intelligence</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="dashboard_data.js"></script>
+<script src="aircraft_data.js" defer></script>
+<style>
+:root {
+  --bg: #0a0e17;
+  --surface: #111827;
+  --surface2: #1a2235;
+  --border: #1e293b;
+  --text: #e2e8f0;
+  --text-dim: #94a3b8;
+  --accent: #3b82f6;
+  --grade-a-plus: #10b981;
+  --grade-a: #34d399;
+  --grade-b-plus: #a3e635;
+  --grade-b: #facc15;
+  --grade-c-plus: #fb923c;
+  --grade-c: #f97316;
+  --grade-d: #ef4444;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* Header */
+.header {
+  padding: 24px 40px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.header h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+.header h1 span { color: var(--accent); }
+.header-meta {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+/* Search */
+.search-container {
+  padding: 32px 40px 20px;
+}
+.search-box {
+  position: relative;
+  max-width: 600px;
+}
+.search-box input {
+  width: 100%;
+  padding: 14px 20px 14px 48px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.search-box input:focus {
+  border-color: var(--accent);
+}
+.search-box input::placeholder { color: var(--text-dim); }
+.search-box svg {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+}
+.search-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.search-tab {
+  padding: 6px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.search-tab.active, .search-tab:hover {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+.search-results {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 4px;
+  max-height: 400px;
+  overflow-y: auto;
+  z-index: 100;
+  display: none;
+}
+.search-results.visible { display: block; }
+.search-result-item {
+  padding: 12px 20px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.15s;
+}
+.search-result-item:hover { background: var(--surface2); }
+.search-result-item:last-child { border-bottom: none; }
+.sr-name { font-weight: 500; }
+.sr-meta { font-size: 12px; color: var(--text-dim); }
+.sr-grade { font-size: 14px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+
+/* Main content */
+.main { padding: 0 40px 40px; }
+
+/* Overview grid */
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.stat-sub {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+
+/* Entity detail panel */
+.entity-panel {
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 32px;
+  margin-bottom: 32px;
+}
+.entity-panel.visible { display: block; }
+.entity-header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+.entity-grade-big {
+  font-size: 48px;
+  font-weight: 800;
+  width: 80px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  letter-spacing: -1px;
+}
+.entity-name { font-size: 24px; font-weight: 600; }
+.entity-subtitle { font-size: 14px; color: var(--text-dim); margin-top: 4px; }
+
+.entity-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.metric-box {
+  background: var(--surface2);
+  border-radius: 10px;
+  padding: 16px;
+}
+.metric-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+.metric-value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+.metric-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+/* Fleet table */
+.fleet-section { margin-top: 24px; }
+.fleet-section h3 { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+.fleet-table-wrap {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th {
+  background: var(--surface2);
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  position: sticky;
+  top: 0;
+  cursor: pointer;
+}
+th:hover { color: var(--accent); }
+td {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+tr:hover { background: var(--surface2); }
+.grade-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+/* Charts section */
+.charts-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+.chart-card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.chart-container {
+  position: relative;
+  height: 250px;
+}
+
+/* Benchmark bar */
+.benchmark-bar {
+  position: relative;
+  height: 32px;
+  background: linear-gradient(to right, var(--grade-a-plus), var(--grade-b), var(--grade-d));
+  border-radius: 6px;
+  margin: 12px 0;
+}
+.benchmark-marker {
+  position: absolute;
+  top: -8px;
+  width: 3px;
+  height: 48px;
+  background: white;
+  border-radius: 2px;
+  transform: translateX(-50%);
+}
+.benchmark-label {
+  position: absolute;
+  top: -28px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 700;
+  background: white;
+  color: var(--bg);
+  padding: 2px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.benchmark-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+
+/* Carbon penalty box */
+.carbon-penalty {
+  background: linear-gradient(135deg, #1a0a0a, #2d1010);
+  border: 1px solid #4a1c1c;
+  border-radius: 12px;
+  padding: 20px;
+  margin-top: 20px;
+}
+.penalty-title {
+  font-size: 13px;
+  color: #f87171;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+.penalty-value {
+  font-size: 32px;
+  font-weight: 800;
+  color: #fca5a5;
+}
+.penalty-detail {
+  font-size: 13px;
+  color: #fca5a5;
+  margin-top: 4px;
+  opacity: 0.8;
+}
+
+/* Improvement box */
+.improvement-box {
+  background: linear-gradient(135deg, #042f2e, #064e3b);
+  border: 1px solid #065f46;
+  border-radius: 12px;
+  padding: 20px;
+  margin-top: 12px;
+}
+.improvement-title {
+  font-size: 13px;
+  color: #6ee7b7;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+.improvement-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #a7f3d0;
+}
+.improvement-detail {
+  font-size: 13px;
+  color: #a7f3d0;
+  margin-top: 4px;
+  opacity: 0.8;
+}
+
+/* Ranking table */
+.ranking-section {
+  margin-top: 20px;
+}
+.ranking-section h3 { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+
+/* Live indicator */
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: #10b981;
+  border-radius: 50%;
+  margin-right: 6px;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .overview-grid { grid-template-columns: repeat(2, 1fr); }
+  .entity-metrics { grid-template-columns: repeat(2, 1fr); }
+  .charts-row { grid-template-columns: 1fr; }
+}
+
+/* Loading state */
+.loading {
+  text-align: center;
+  padding: 60px;
+  color: var(--text-dim);
+}
+.loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 16px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* RadarBox section */
+.radar-section {
+  background: var(--surface2);
+  border-radius: 10px;
+  padding: 16px;
+  margin-top: 16px;
+}
+.radar-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--accent);
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+.radar-callout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.radar-status {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.radar-status strong {
+  color: var(--text);
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1><span>Carbon</span> Scorecard</h1>
+  <div class="header-meta">
+    <span class="live-dot"></span>
+    <span id="header-meta-text">Loading...</span>
+  </div>
+</div>
+
+<div class="search-container">
+  <div class="search-box">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+    <input type="text" id="searchInput" placeholder="Search airline, lessor, or tail number..." autocomplete="off" />
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <div class="search-tabs">
+    <div class="search-tab active" data-type="operator">Airlines</div>
+    <div class="search-tab" data-type="owner">Lessors / Owners</div>
+    <div class="search-tab" data-type="aircraft">Aircraft (Tail #)</div>
+  </div>
+</div>
+
+<div class="main">
+  <!-- Overview stats -->
+  <div class="overview-grid" id="overviewGrid">
+    <div class="stat-card">
+      <div class="stat-label">Aircraft Tracked</div>
+      <div class="stat-value" id="statAircraft">—</div>
+      <div class="stat-sub" id="statAircraftSub"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total CO₂ (3 months)</div>
+      <div class="stat-value" id="statCO2">—</div>
+      <div class="stat-sub" id="statCO2Sub"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Operators Covered</div>
+      <div class="stat-value" id="statOperators">—</div>
+      <div class="stat-sub" id="statOperatorsSub"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Aircraft Types</div>
+      <div class="stat-value" id="statTypes">—</div>
+      <div class="stat-sub" id="statTypesSub"></div>
+    </div>
+  </div>
+
+  <!-- Entity detail panel (hidden until search) -->
+  <div class="entity-panel" id="entityPanel"></div>
+
+  <!-- Top Airlines ranking -->
+  <div class="ranking-section">
+    <h3>Global Airline Carbon Rankings</h3>
+    <div class="fleet-table-wrap">
+      <table id="rankingTable">
+        <thead>
+          <tr>
+            <th data-sort="rank">#</th>
+            <th data-sort="name">Airline</th>
+            <th data-sort="aircraft_count">Fleet</th>
+            <th data-sort="grade">Grade</th>
+            <th data-sort="avg_co2_per_fh">CO₂/FH (kg)</th>
+            <th data-sort="total_co2_tonnes">Total CO₂ (t)</th>
+            <th data-sort="total_flight_hours">Flight Hours</th>
+          </tr>
+        </thead>
+        <tbody id="rankingBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// === DATA (injected at build time) ===
+let DASHBOARD = null;
+let AIRCRAFT = null;   // { a: [...], op_idx: {}, ow_idx: {} }
+let searchType = 'operator';
+
+// Key map: short -> display name (for the new compact JSON format)
+function ac(rec) {
+  // Expand a short-key aircraft record to readable object
+  return {
+    aircraft_serial_number: rec.msn, AIRCRAFT_REG_NUMBER: rec.reg,
+    aircraft_icao_code: rec.type, operator_name: rec.op, OWNER: rec.ow,
+    ENGINE_FAMILY: rec.ef, engine_model: rec.em, ENGINE_MANUFACTORER: rec.emfr,
+    total_co2_kg: rec.co2, total_flight_hours: rec.fh||0, total_flight_cycles: rec.fc||0,
+    co2_per_flight_hour: rec.cpfh, co2_per_cycle: rec.cpc,
+    carbon_grade: rec.gr, carbon_score_raw: rec.sc,
+    OWNER_TYPE: rec.ot, AIRCRAFT_MANUFACTURER: rec.mfr, AIRCRAFT_MARKET_GROUP: rec.mg,
+    avg_co2_per_rpk: rec.crpk, avg_passenger_load_factor: rec.plf,
+    F_SEAT: rec.fs||0, J_SEAT: rec.js||0, W_SEAT: rec.ws||0, Y_SEAT: rec.ys||0,
+  };
+}
+function getFleetByOperator(name) {
+  if (!AIRCRAFT) return [];
+  const indices = AIRCRAFT.op_idx[name];
+  return indices ? indices.map(i => ac(AIRCRAFT.a[i])) : [];
+}
+function getFleetByOwner(name) {
+  if (!AIRCRAFT) return [];
+  const indices = AIRCRAFT.ow_idx[name];
+  return indices ? indices.map(i => ac(AIRCRAFT.a[i])) : [];
+}
+function findAircraftByMSN(msn) {
+  if (!AIRCRAFT) return null;
+  const rec = AIRCRAFT.a.find(r => r.msn === msn);
+  return rec ? ac(rec) : null;
+}
+
+// Grade color map
+const GRADE_COLORS = {
+  'A+': '#10b981', 'A': '#34d399',
+  'B+': '#a3e635', 'B': '#facc15',
+  'C+': '#fb923c', 'C': '#f97316',
+  'D': '#ef4444', 'N/A': '#64748b'
+};
+
+function gradeColor(grade) { return GRADE_COLORS[grade] || '#64748b'; }
+function formatNum(n) { return n == null ? '—' : n.toLocaleString(); }
+
+// Safe string escaping for inline onclick handlers
+function esc(s) { return s ? s.replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;') : ''; }
+
+// Chart instance tracking (destroy before re-render to avoid "Canvas already in use")
+let activeCharts = [];
+function destroyCharts() {
+  activeCharts.forEach(c => c.destroy());
+  activeCharts = [];
+}
+function formatCO2(tonnes) {
+  if (tonnes == null) return '—';
+  if (tonnes >= 1e6) return (tonnes/1e6).toFixed(1) + 'M t';
+  if (tonnes >= 1e3) return (tonnes/1e3).toFixed(1) + 'K t';
+  return tonnes.toFixed(0) + ' t';
+}
+
+// Airline name → ICAO code lookup for RadarBox widget
+const AIRLINE_ICAO_MAP = {
+  'United Airlines':'UAL','American Airlines':'AAL','Southwest Airlines':'SWA','Delta Air Lines':'DAL',
+  'China Southern Airlines':'CSN','Skywest Airlines [USA]':'SKW','China Eastern Airlines':'CES',
+  'Air China':'CCA','Indigo':'IGO','Ryanair':'RYR','Turkish Airlines (Turk Hava Yollari)':'THY',
+  'Federal Express':'FDX','Alaska Airlines':'ASA','Air Canada':'ACA','Jetblue Airways':'JBU',
+  'Republic Airlines':'RPA','Spirit Airlines':'NKS','Frontier Airlines':'FFT','Emirates':'UAE',
+  'Qatar Airways':'QTR','British Airways':'BAW','Lufthansa':'DLH','Air France':'AFR',
+  'KLM Royal Dutch Airlines':'KLM','Easyjet':'EZY','Wizz Air Hungary':'WZZ','Cathay Pacific':'CPA',
+  'Singapore Airlines':'SIA','Japan Airlines':'JAL','All Nippon Airways':'ANA','Korean Air':'KAL',
+  'Asiana Airlines':'AAR','Thai Airways':'THA','Vietnam Airlines':'HVN','Malaysia Airlines':'MAS',
+  'Airasia':'AXM','Philippine Airlines':'PAL','Garuda Indonesia':'GIA','Air India':'AIC',
+  'Eva Airways':'EVA','Qantas':'QFA','Jetstar Airways':'JST','Air New Zealand':'ANZ',
+  'Virgin Australia':'VOZ','Gol Airlines':'GLO','Latam Airlines Group':'LAN','Azul Airlines':'AZU',
+  'Avianca':'AVA','Copa Airlines':'CMP','Aeromexico':'AMX','Ethiopian Airlines':'ETH',
+  'Kenya Airways':'KQA','Egyptair':'MSR','Royal Air Maroc':'RAM','South African Airways':'SAA',
+  'Iberia':'IBE','Vueling Airlines':'VLG','Norwegian Air Shuttle':'NAX','Scandinavian Airlines':'SAS',
+  'Finnair':'FIN','Austrian Airlines':'AUA','Tap Air Portugal':'TAP','Lot Polish Airlines':'LOT',
+  'Brussels Airlines':'BEL','Swiss International Air Lines':'SWR','Aegean Airlines':'AEE',
+  'Pegasus Airlines':'PGT','Condor':'CFG','Eurowings':'EWG','Transavia':'TRA',
+  'Volaris':'VOI','Vietjet Air':'VJC','Cebu Pacific Air':'CEB','Scoot':'TGW',
+  'Hainan Airlines':'CHH','Sichuan Airlines':'CSC','Xiamen Airlines':'CXA','Shenzhen Airlines':'CSZ',
+  'Shandong Airlines':'CDG','Spring Airlines':'CQH','Sf Airlines':'CSS','Tianjin Airlines':'GCR',
+  'Juneyao Airlines':'DKH','West Air (China)':'CHB','Saudia':'SVA','Gulf Air':'GFA',
+  'Oman Air':'OMA','Kuwait Airways':'KAC','Middle East Airlines':'MEA','Royal Jordanian':'RJA',
+  'Etihad Airways':'ETD','Flydubai':'FDB','Air Arabia':'ABY','Pegasus Asia':'PGT',
+  'Aeroflot':'AFL','S7 Airlines':'SBI','Ural Airlines':'SVR','Utair':'UTA',
+  'Ryanair Sun':'RRR','Ajet':'AJA','Sunexpress':'SXS','Atlas Air':'GTI','Porter Airlines':'POE',
+  'Envoy Air':'ENY','Psa Airlines':'JIA','Endeavor Air':'EDV','Mesa Airlines':'ASH',
+  'Horizon Air':'QXE','Ups Airlines':'UPS','Polar Air Cargo':'PAC',
+  'Fedex Express':'FDX','Cargolux':'CLX','Nippon Cargo Airlines':'NCA',
+  'Virgin Atlantic':'VIR','Icelandair':'ICE','Air Baltic':'BTI','Wideroe':'WIF',
+  'Spicejet':'SEJ','Vistara':'VTI','Go First':'G8E','Air Asia India':'IAD',
+  'Batik Air':'BTK','Lion Air':'LNI','Nok Air':'NOK','Bangkok Airways':'BKP',
+  'Starlux Airlines':'SJX','Tigerair Taiwan':'TTW','Peach Aviation':'APJ',
+};
+function getAirlineICAO(name) {
+  // Direct lookup
+  if (AIRLINE_ICAO_MAP[name]) return AIRLINE_ICAO_MAP[name];
+  // Case-insensitive fuzzy match
+  const lower = name.toLowerCase();
+  for (const [key, code] of Object.entries(AIRLINE_ICAO_MAP)) {
+    if (key.toLowerCase() === lower) return code;
+    // Partial match: "Ryanair" in "Ryanair Dac" etc
+    if (lower.includes(key.toLowerCase()) || key.toLowerCase().includes(lower)) return code;
+  }
+  return null;
+}
+
+// === LOAD DATA ===
+async function loadData() {
+  try {
+    // Dashboard data is inline (small, loads instantly)
+    DASHBOARD = window.__DASHBOARD_DATA__;
+    if (!DASHBOARD) {
+      throw new Error('Dashboard data not found — regenerate index.html via pipeline');
+    }
+
+    // Render overview and rankings immediately (no aircraft data needed)
+    renderOverview();
+    renderRanking();
+    document.getElementById('header-meta-text').innerHTML =
+      `${DASHBOARD.summary.months_included.join(', ')} &middot; ${formatNum(DASHBOARD.summary.total_aircraft)} aircraft`;
+    console.log('Dashboard rendered. Loading aircraft data...');
+
+    // Aircraft data loads via separate script tag (8MB, may take a moment)
+    // Check if already loaded, otherwise poll for it
+    if (window.__AIRCRAFT_DATA__) {
+      AIRCRAFT = window.__AIRCRAFT_DATA__;
+      console.log(`Aircraft loaded: ${AIRCRAFT.a.length} records`);
+    } else {
+      // Poll until aircraft_data.js finishes loading
+      const poll = setInterval(() => {
+        if (window.__AIRCRAFT_DATA__) {
+          AIRCRAFT = window.__AIRCRAFT_DATA__;
+          console.log(`Aircraft loaded (deferred): ${AIRCRAFT.a.length} records`);
+          clearInterval(poll);
+        }
+      }, 200);
+      // Give up after 30 seconds
+      setTimeout(() => clearInterval(poll), 30000);
+    }
+  } catch(e) {
+    console.error('Failed to load data:', e);
+    document.getElementById('header-meta-text').textContent = 'Error loading data — check console for details';
+  }
+}
+
+async function loadAircraft() {
+  if (AIRCRAFT) return AIRCRAFT;
+  AIRCRAFT = window.__AIRCRAFT_DATA__;
+  console.log(`Aircraft loaded: ${AIRCRAFT.a.length} records, ${Object.keys(AIRCRAFT.op_idx).length} operators indexed`);
+  return AIRCRAFT;
+}
+
+// === RENDER OVERVIEW ===
+function renderOverview() {
+  const s = DASHBOARD.summary;
+  document.getElementById('statAircraft').textContent = formatNum(s.active_aircraft);
+  document.getElementById('statAircraftSub').textContent = `${formatNum(s.total_aircraft)} total in database`;
+  document.getElementById('statCO2').textContent = formatCO2(s.total_co2_tonnes);
+  document.getElementById('statCO2Sub').textContent = `Rolling ${s.months_included.length}-month window`;
+  document.getElementById('statOperators').textContent = formatNum(s.unique_operators);
+  document.getElementById('statOperatorsSub').textContent = 'airlines worldwide';
+  document.getElementById('statTypes').textContent = formatNum(s.unique_aircraft_types);
+  document.getElementById('statTypesSub').textContent = 'ICAO type codes';
+}
+
+// === RENDER RANKING ===
+let rankingShowAll = false;
+function renderRanking() {
+  const body = document.getElementById('rankingBody');
+  const allOps = DASHBOARD.operators;
+  const limit = rankingShowAll ? allOps.length : 100;
+  const ops = allOps.slice(0, limit);
+  body.innerHTML = ops.map((op, i) => `
+    <tr data-name="${op.name}" style="cursor:pointer" onclick="selectEntity('operator','${esc(op.name)}')">
+      <td>${i+1}</td>
+      <td><strong>${op.name}</strong></td>
+      <td>${formatNum(op.aircraft_count)}</td>
+      <td><span class="grade-badge" style="background:${gradeColor(op.grade)}20;color:${gradeColor(op.grade)}">${op.grade}</span></td>
+      <td>${op.avg_co2_per_fh ? formatNum(Math.round(op.avg_co2_per_fh)) : '—'}</td>
+      <td>${formatCO2(op.total_co2_tonnes)}</td>
+      <td>${formatNum(Math.round(op.total_flight_hours))}</td>
+    </tr>
+  `).join('');
+  // Show "Load more" button if there are more airlines
+  if (!rankingShowAll && allOps.length > limit) {
+    body.innerHTML += `<tr><td colspan="7" style="text-align:center;padding:12px">
+      <button onclick="rankingShowAll=true;renderRanking()" style="background:var(--accent);color:white;border:none;padding:8px 24px;border-radius:6px;cursor:pointer;font-size:13px">
+        Show all ${formatNum(allOps.length)} airlines
+      </button>
+    </td></tr>`;
+  }
+}
+
+// === SEARCH ===
+const searchInput = document.getElementById('searchInput');
+const searchResults = document.getElementById('searchResults');
+
+document.querySelectorAll('.search-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.search-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    searchType = tab.dataset.type;
+    searchInput.placeholder = searchType === 'operator' ? 'Search airline...' :
+      searchType === 'owner' ? 'Search lessor or owner...' : 'Search tail number (e.g., VT-IFL)...';
+    doSearch(searchInput.value);
+  });
+});
+
+searchInput.addEventListener('input', () => doSearch(searchInput.value));
+searchInput.addEventListener('focus', () => { if(searchInput.value) doSearch(searchInput.value); });
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-box')) searchResults.classList.remove('visible');
+});
+
+function doSearch(query) {
+  if (!DASHBOARD || !query || query.length < 2) {
+    searchResults.classList.remove('visible');
+    return;
+  }
+  const q = query.toLowerCase();
+  let results = [];
+
+  if (searchType === 'operator') {
+    results = DASHBOARD.operators.filter(o => o.name.toLowerCase().includes(q)).slice(0, 10);
+    searchResults.innerHTML = results.map(r => `
+      <div class="search-result-item" onclick="selectEntity('operator','${esc(r.name)}')">
+        <div>
+          <div class="sr-name">${highlightMatch(r.name, q)}</div>
+          <div class="sr-meta">${r.aircraft_count} aircraft &middot; ${formatCO2(r.total_co2_tonnes)} CO₂</div>
+        </div>
+        <span class="sr-grade" style="background:${gradeColor(r.grade)}20;color:${gradeColor(r.grade)}">${r.grade}</span>
+      </div>
+    `).join('');
+  } else if (searchType === 'owner') {
+    results = DASHBOARD.owners.filter(o => o.name.toLowerCase().includes(q)).slice(0, 10);
+    searchResults.innerHTML = results.map(r => `
+      <div class="search-result-item" onclick="selectEntity('owner','${esc(r.name)}')">
+        <div>
+          <div class="sr-name">${highlightMatch(r.name, q)}</div>
+          <div class="sr-meta">${r.aircraft_count} aircraft &middot; ${formatCO2(r.total_co2_tonnes)} CO₂</div>
+        </div>
+        <span class="sr-grade" style="background:${gradeColor(r.grade)}20;color:${gradeColor(r.grade)}">${r.grade}</span>
+      </div>
+    `).join('');
+  } else {
+    // Aircraft search - use pre-loaded data with short keys
+    if (!AIRCRAFT) { searchResults.classList.remove('visible'); return; }
+    const matched = AIRCRAFT.a.filter(r =>
+      (r.reg && r.reg.toLowerCase().includes(q)) ||
+      (r.msn && r.msn.toLowerCase().includes(q))
+    ).slice(0, 10);
+    searchResults.innerHTML = matched.map(r => `
+      <div class="search-result-item" onclick="selectAircraft('${r.msn}')">
+        <div>
+          <div class="sr-name">${r.reg || r.msn}</div>
+          <div class="sr-meta">${r.type} &middot; ${r.op || 'Unknown'} &middot; ${r.ef || ''}</div>
+        </div>
+        <span class="sr-grade" style="background:${gradeColor(r.gr)}20;color:${gradeColor(r.gr)}">${r.gr}</span>
+      </div>
+    `).join('');
+    searchResults.classList.toggle('visible', matched.length > 0);
+    return;
+  }
+  searchResults.classList.toggle('visible', results.length > 0);
+}
+
+function highlightMatch(text, query) {
+  const idx = text.toLowerCase().indexOf(query);
+  if (idx < 0) return text;
+  return text.slice(0, idx) + `<strong style="color:var(--accent)">${text.slice(idx, idx+query.length)}</strong>` + text.slice(idx+query.length);
+}
+
+// === ENTITY DETAIL ===
+async function selectEntity(type, name) {
+  searchResults.classList.remove('visible');
+  const panel = document.getElementById('entityPanel');
+  panel.classList.add('visible');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const entity = type === 'operator'
+    ? DASHBOARD.operators.find(o => o.name === name)
+    : DASHBOARD.owners.find(o => o.name === name);
+
+  if (!entity) { panel.innerHTML = '<p>Not found</p>'; return; }
+
+  // Get fleet from pre-indexed data (instant, no filtering needed)
+  const fleet = type === 'operator' ? getFleetByOperator(name) : getFleetByOwner(name);
+
+  // Compute benchmarks
+  const allOps = type === 'operator' ? DASHBOARD.operators : DASHBOARD.owners;
+  const rank = allOps.findIndex(o => o.name === name) + 1;
+  const pctile = Math.round((1 - rank / allOps.length) * 100);
+
+  // Count D-graded aircraft and their CO2 penalty
+  const dAircraft = fleet.filter(a => a.carbon_grade === 'D' || a.carbon_grade === 'C');
+  const euEtsPrice = 75; // EUR per tonne
+  const totalCO2Tonnes = entity.total_co2_tonnes;
+
+  // Estimate penalty: D/C aircraft excess CO2 above fleet median
+  let penaltyTonnes = 0;
+  dAircraft.forEach(a => {
+    if (a.co2_per_flight_hour && a.total_flight_hours) {
+      const typeData = DASHBOARD.type_benchmarks[a.aircraft_icao_code];
+      if (typeData) {
+        const excessPerHour = a.co2_per_flight_hour - typeData.median;
+        if (excessPerHour > 0) {
+          penaltyTonnes += (excessPerHour * a.total_flight_hours) / 1000;
+        }
+      }
+    }
+  });
+  const penaltyEUR = Math.round(penaltyTonnes * euEtsPrice);
+
+  // Grade distribution chart data
+  const gradeOrder = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D'];
+  const gradeDist = entity.grade_distribution || {};
+
+  // Type distribution
+  const typeDist = entity.type_distribution || {};
+
+  panel.innerHTML = `
+    <div class="entity-header">
+      <div class="entity-grade-big" style="background:${gradeColor(entity.grade)}20;color:${gradeColor(entity.grade)}">
+        ${entity.grade}
+      </div>
+      <div>
+        <div class="entity-name">${entity.name}</div>
+        <div class="entity-subtitle">
+          ${type === 'operator' ? 'Airline' : 'Owner / Lessor'} &middot;
+          Rank #${rank} of ${allOps.length} &middot;
+          Top ${pctile > 0 ? pctile : 1}%
+        </div>
+      </div>
+    </div>
+
+    <div class="entity-metrics">
+      <div class="metric-box">
+        <div class="metric-label">Fleet Size</div>
+        <div class="metric-value">${formatNum(entity.aircraft_count)}</div>
+        <div class="metric-sub">tracked aircraft</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Total CO₂</div>
+        <div class="metric-value">${formatCO2(entity.total_co2_tonnes)}</div>
+        <div class="metric-sub">3-month rolling</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Avg CO₂/FH</div>
+        <div class="metric-value">${entity.avg_co2_per_fh ? formatNum(Math.round(entity.avg_co2_per_fh)) : '—'}</div>
+        <div class="metric-sub">kg per flight hour</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Flight Hours</div>
+        <div class="metric-value">${formatNum(Math.round(entity.total_flight_hours))}</div>
+        <div class="metric-sub">3-month total</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">D/C Rated Aircraft</div>
+        <div class="metric-value" style="color:${dAircraft.length > 0 ? '#f97316' : '#10b981'}">${dAircraft.length}</div>
+        <div class="metric-sub">of ${fleet.length} total</div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-card">
+        <h3>Fleet Grade Distribution</h3>
+        <div class="chart-container"><canvas id="gradeChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Fleet Composition (Top Types)</h3>
+        <div class="chart-container"><canvas id="typeChart"></canvas></div>
+      </div>
+    </div>
+
+    ${penaltyTonnes > 0 ? `
+    <div class="carbon-penalty">
+      <div class="penalty-title">Estimated Carbon Cost Exposure</div>
+      <div class="penalty-value">€${formatNum(penaltyEUR)}</div>
+      <div class="penalty-detail">
+        ${formatNum(Math.round(penaltyTonnes))} excess tonnes CO₂ from ${dAircraft.length} underperforming aircraft
+        &middot; EU ETS @ €${euEtsPrice}/tonne
+      </div>
+    </div>
+    <div class="improvement-box">
+      <div class="improvement-title">If worst ${dAircraft.length} aircraft matched fleet average</div>
+      <div class="improvement-value">
+        Save ${formatNum(Math.round(penaltyTonnes))} tonnes CO₂ &middot; €${formatNum(penaltyEUR)} in carbon costs
+      </div>
+      <div class="improvement-detail">
+        ${(() => { const ig = estimateImprovedGrade(fleet, dAircraft); return ig !== entity.grade ? 'Grade could improve from <strong>' + entity.grade + '</strong> to <strong>' + ig + '</strong>' : 'Score improves within <strong>' + entity.grade + '</strong> band — closer to next upgrade'; })()}
+      </div>
+    </div>
+    ` : `
+    <div class="improvement-box">
+      <div class="improvement-title">Fleet Carbon Status</div>
+      <div class="improvement-value">No significant underperformers detected</div>
+      <div class="improvement-detail">All aircraft performing at or above type average</div>
+    </div>
+    `}
+
+    <div class="radar-section">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="radar-title"><span class="live-dot"></span> RadarBox Live Tracker</div>
+        <div id="radarToggle" style="display:flex;gap:4px;font-size:11px"></div>
+      </div>
+      <div style="border-radius:8px;overflow:hidden;margin-top:8px">
+        <iframe id="radarIframeOperator" src="about:blank" style="width:100%;height:380px;border:0;border-radius:8px" allowfullscreen></iframe>
+      </div>
+    </div>
+
+    <div class="fleet-section">
+      <h3>Individual Aircraft (${fleet.length})</h3>
+      <div class="fleet-table-wrap" style="max-height:500px;overflow-y:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Reg</th>
+              <th>Type</th>
+              <th>Engine</th>
+              <th>Grade</th>
+              <th>CO₂/FH (kg)</th>
+              <th>Total CO₂ (t)</th>
+              <th>Hours (3m)</th>
+              <th>Cycles (3m)</th>
+              <th>Ownership</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${fleet.sort((a,b) => (b.co2_per_flight_hour||0)-(a.co2_per_flight_hour||0)).map(a => `
+              <tr onclick="selectAircraft('${a.aircraft_serial_number}')" style="cursor:pointer">
+                <td><strong>${a.AIRCRAFT_REG_NUMBER || a.aircraft_serial_number}</strong></td>
+                <td>${a.aircraft_icao_code || '—'}</td>
+                <td>${a.ENGINE_FAMILY || a.engine_model || '—'}</td>
+                <td><span class="grade-badge" style="background:${gradeColor(a.carbon_grade)}20;color:${gradeColor(a.carbon_grade)}">${a.carbon_grade}</span></td>
+                <td>${a.co2_per_flight_hour ? formatNum(Math.round(a.co2_per_flight_hour)) : '—'}</td>
+                <td>${a.total_co2_kg ? formatCO2(a.total_co2_kg/1000) : '—'}</td>
+                <td>${formatNum(Math.round(a.total_flight_hours||0))}</td>
+                <td>${formatNum(Math.round(a.total_flight_cycles||0))}</td>
+                <td>${a.OWNER_TYPE || '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  // Render charts (destroy old ones first to prevent canvas reuse errors)
+  destroyCharts();
+  renderGradeChart(gradeOrder, gradeDist);
+  renderTypeChart(typeDist);
+
+  // Auto-load RadarBox widget — try airline-wide view first, fall back to single aircraft
+  setTimeout(() => {
+    const iframe = document.getElementById('radarIframeOperator');
+    const toggle = document.getElementById('radarToggle');
+    if (!iframe || !toggle) return;
+
+    const base = 'https://www.radarbox.com/?widget=1&z=3&lat=30&lng=0&showLabels=true&showAirlineLogo=true&showFn=true&showRoute=true&showAircraftModel=true';
+    const icao = getAirlineICAO(name);
+    const firstReg = fleet.length > 0 ? fleet[0].AIRCRAFT_REG_NUMBER : '';
+
+    // Build toggle buttons
+    const modes = [];
+    if (icao) modes.push({ label: 'All Fleet', param: '&airline=' + icao });
+    if (firstReg) modes.push({ label: 'Sample Aircraft', param: '&registration=' + encodeURIComponent(firstReg) });
+
+    if (modes.length === 0) {
+      toggle.innerHTML = '';
+      iframe.src = base;
+      return;
+    }
+
+    function setMode(idx) {
+      iframe.src = base + modes[idx].param;
+      toggle.querySelectorAll('button').forEach((b, i) => {
+        b.style.background = i === idx ? 'var(--accent)' : 'var(--surface)';
+        b.style.color = i === idx ? 'white' : 'var(--text-dim)';
+      });
+    }
+
+    toggle.innerHTML = modes.map((m, i) =>
+      '<button style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;cursor:pointer;font-size:11px" onclick="this.parentElement.__setMode(' + i + ')">' + m.label + '</button>'
+    ).join('');
+    toggle.__setMode = setMode;
+
+    // Default to "All Fleet" if available
+    setMode(0);
+  }, 100);
+}
+
+function scoreToGrade(s) {
+  if (s <= 0.15) return 'A+';
+  if (s <= 0.30) return 'A';
+  if (s <= 0.45) return 'B+';
+  if (s <= 0.60) return 'B';
+  if (s <= 0.75) return 'C+';
+  if (s <= 0.85) return 'C';
+  return 'D';
+}
+
+function estimateImprovedGrade(fleet, dAircraft) {
+  // Recalculate weighted score assuming underperformers improve to the fleet's
+  // good-performer average (not just 0.50 which is often not enough to shift grade)
+  const underperformerMSNs = new Set(dAircraft.map(d => d.aircraft_serial_number));
+
+  // Step 1: Find the average score of the NON-underperforming aircraft
+  let goodTotal = 0, goodHours = 0;
+  fleet.forEach(a => {
+    const fh = a.total_flight_hours || 0;
+    if (fh <= 0 || underperformerMSNs.has(a.aircraft_serial_number)) return;
+    goodTotal += (a.carbon_score_raw || 0.50) * fh;
+    goodHours += fh;
+  });
+  const targetScore = goodHours > 0 ? goodTotal / goodHours : 0.30;
+
+  // Step 2: Recalculate full fleet weighted score with underperformers at the good-performer avg
+  let totalWeightedScore = 0, totalHours = 0;
+  fleet.forEach(a => {
+    const fh = a.total_flight_hours || 0;
+    if (fh <= 0) return;
+    const score = underperformerMSNs.has(a.aircraft_serial_number) ? targetScore : (a.carbon_score_raw || 0.50);
+    totalWeightedScore += score * fh;
+    totalHours += fh;
+  });
+  const newScore = totalHours > 0 ? totalWeightedScore / totalHours : 0.50;
+  return scoreToGrade(newScore);
+}
+
+function renderGradeChart(gradeOrder, gradeDist) {
+  const ctx = document.getElementById('gradeChart');
+  if (!ctx) return;
+  const chart1 = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: gradeOrder,
+      datasets: [{
+        data: gradeOrder.map(g => gradeDist[g] || 0),
+        backgroundColor: gradeOrder.map(g => gradeColor(g)),
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#94a3b8' } },
+        y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } }
+      }
+    }
+  });
+  activeCharts.push(chart1);
+}
+
+function renderTypeChart(typeDist) {
+  const ctx = document.getElementById('typeChart');
+  if (!ctx) return;
+  const labels = Object.keys(typeDist);
+  const data = Object.values(typeDist);
+  const colors = ['#3b82f6','#8b5cf6','#ec4899','#f97316','#10b981','#facc15','#ef4444'];
+  const chart2 = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: colors.slice(0, labels.length), borderWidth: 0 }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'right', labels: { color: '#e2e8f0', boxWidth: 12, padding: 8, font: { size: 12 } } }
+      }
+    }
+  });
+  activeCharts.push(chart2);
+}
+
+// === INDIVIDUAL AIRCRAFT ===
+async function selectAircraft(msn) {
+  searchResults.classList.remove('visible');
+  const a = findAircraftByMSN(msn);
+  if (!a) return;
+
+  const panel = document.getElementById('entityPanel');
+  panel.classList.add('visible');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const typeData = DASHBOARD.type_benchmarks[a.aircraft_icao_code];
+  const co2fh = a.co2_per_flight_hour;
+
+  // Position on benchmark
+  let benchmarkPct = 50;
+  if (typeData && co2fh) {
+    benchmarkPct = Math.min(100, Math.max(0, ((co2fh - typeData.p10) / (typeData.p90 - typeData.p10)) * 100));
+  }
+
+  // Seats
+  const totalSeats = (a.F_SEAT||0) + (a.J_SEAT||0) + (a.W_SEAT||0) + (a.Y_SEAT||0);
+
+  panel.innerHTML = `
+    <div class="entity-header">
+      <div class="entity-grade-big" style="background:${gradeColor(a.carbon_grade)}20;color:${gradeColor(a.carbon_grade)}">
+        ${a.carbon_grade}
+      </div>
+      <div>
+        <div class="entity-name">${a.AIRCRAFT_REG_NUMBER || a.aircraft_serial_number}</div>
+        <div class="entity-subtitle">
+          ${a.aircraft_icao_code} &middot;
+          ${a.operator_name || 'Unknown operator'} &middot;
+          MSN ${a.aircraft_serial_number}
+          ${a.OWNER ? ` &middot; Owned by ${a.OWNER}` : ''}
+          ${a.OWNER_TYPE ? ` (${a.OWNER_TYPE})` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="entity-metrics">
+      <div class="metric-box">
+        <div class="metric-label">CO₂ / Flight Hour</div>
+        <div class="metric-value">${co2fh ? formatNum(Math.round(co2fh)) : '—'}</div>
+        <div class="metric-sub">kg CO₂e</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Total CO₂ (3m)</div>
+        <div class="metric-value">${a.total_co2_kg ? formatCO2(a.total_co2_kg/1000) : '—'}</div>
+        <div class="metric-sub">well-to-wake</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Flight Hours</div>
+        <div class="metric-value">${formatNum(Math.round(a.total_flight_hours||0))}</div>
+        <div class="metric-sub">3-month total</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Engine</div>
+        <div class="metric-value" style="font-size:16px">${a.ENGINE_FAMILY || a.engine_model || '—'}</div>
+        <div class="metric-sub">${a.ENGINE_MANUFACTORER || ''}</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Configuration</div>
+        <div class="metric-value">${totalSeats > 0 ? totalSeats : '—'}</div>
+        <div class="metric-sub">${totalSeats > 0 ? `F:${a.F_SEAT||0} J:${a.J_SEAT||0} W:${a.W_SEAT||0} Y:${a.Y_SEAT||0}` : 'seats unknown'}</div>
+      </div>
+    </div>
+
+    ${typeData ? `
+    <div class="chart-card" style="margin-bottom:20px">
+      <h3>CO₂/FH vs All ${a.aircraft_icao_code}s (${typeData.count} aircraft)</h3>
+      <div style="padding:32px 20px 16px;position:relative">
+        <div class="benchmark-bar">
+          <div class="benchmark-marker" style="left:${benchmarkPct}%">
+            <div class="benchmark-label">${a.AIRCRAFT_REG_NUMBER || 'This A/C'}: ${co2fh ? formatNum(Math.round(co2fh)) : '?'}</div>
+          </div>
+        </div>
+        <div class="benchmark-labels">
+          <span>Best (P10): ${formatNum(typeData.p10)}</span>
+          <span>Median: ${formatNum(typeData.median)}</span>
+          <span>Worst (P90): ${formatNum(typeData.p90)}</span>
+        </div>
+      </div>
+    </div>
+    ` : ''}
+
+    <div class="radar-section">
+      <div class="radar-title"><span class="live-dot"></span> RadarBox Live Tracker</div>
+      <div style="border-radius:8px;overflow:hidden;margin-top:8px">
+        <iframe id="radarIframeAircraft" src="about:blank" style="width:100%;height:340px;border:0;border-radius:8px" allowfullscreen></iframe>
+      </div>
+    </div>
+  `;
+
+  // Auto-load RadarBox widget for this aircraft
+  setTimeout(() => {
+    const iframe = document.getElementById('radarIframeAircraft');
+    if (!iframe) return;
+    const base = 'https://www.radarbox.com/?widget=1&z=5&lat=51.59971&lng=-6.24753&showLabels=true&showAirlineLogo=true&showFn=true&showRoute=true&showAircraftModel=true';
+    if (a.AIRCRAFT_REG_NUMBER) {
+      iframe.src = base + '&registration=' + encodeURIComponent(a.AIRCRAFT_REG_NUMBER);
+    } else if (a.aircraft_serial_number) {
+      iframe.src = base + '&serial=' + encodeURIComponent(a.aircraft_serial_number);
+    }
+  }, 100);
+}
+
+// === TABLE SORTING ===
+document.querySelectorAll('#rankingTable th').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.dataset.sort;
+    if (!key || !DASHBOARD) return;
+    const dir = th.classList.contains('sort-asc') ? -1 : 1;
+    document.querySelectorAll('#rankingTable th').forEach(t => t.classList.remove('sort-asc','sort-desc'));
+    th.classList.add(dir === 1 ? 'sort-asc' : 'sort-desc');
+
+    DASHBOARD.operators.sort((a,b) => {
+      const va = a[key] ?? 0, vb = b[key] ?? 0;
+      if (typeof va === 'string') return dir * va.localeCompare(vb);
+      return dir * (va - vb);
+    });
+    renderRanking();
+  });
+});
+
+// === INIT ===
+loadData();
+</script>
+</body>
+</html>
